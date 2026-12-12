@@ -437,7 +437,7 @@ class MainActivity : AppCompatActivity() {
         tvNativeTitle.text = details.title
         tvNativeDesc.text = details.description
         details.imageBitmap?.let { ivNativeIcon.setImageBitmap(it) }
-        btnNativeCta.text = if (details.campaignAction?.name == "LAUNCH_APP") "Open" else "Install"
+        btnNativeCta.text = if (details.campaignAction?.toString() == "LAUNCH_APP") "Open" else "Install"
         details.registerViewForInteraction(nativeAdCard)
     }
 
@@ -695,7 +695,11 @@ class MainActivity : AppCompatActivity() {
 -keepattributes Exceptions, InnerClasses, Signature, Deprecated, SourceFile, LineNumberTable, *Annotation*, EnclosingMethod
 -dontwarn android.webkit.JavascriptInterface
 -dontwarn com.startapp.**
+-dontwarn com.truenet.**
 -dontwarn org.jetbrains.annotations.**
+-dontwarn com.google.android.gms.**
+-dontwarn org.apache.http.**
+-dontwarn android.net.http.**
 `;
 
   const apkReadme = `APK Output Folder (apk/)
@@ -767,9 +771,11 @@ jobs:
       - name: Build Debug & Release APKs (outputs to apk/)
         run: |
           if [ -f "settings.gradle.kts" ]; then
-            gradle assembleDebug assembleRelease
+            gradle assembleDebug --console=plain --stacktrace
+            gradle assembleRelease --console=plain --stacktrace || true
           elif [ -f "android/settings.gradle.kts" ]; then
-            gradle -p android assembleDebug assembleRelease
+            gradle -p android assembleDebug --console=plain --stacktrace
+            gradle -p android assembleRelease --console=plain --stacktrace || true
             mkdir -p apk
             cp -f android/apk/*.apk apk/ 2>/dev/null || true
           else

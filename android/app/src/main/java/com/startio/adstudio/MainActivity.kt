@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
         tvNativeTitle.text = details.title
         tvNativeDesc.text = details.description
         details.imageBitmap?.let { ivNativeIcon.setImageBitmap(it) }
-        btnNativeCta.text = if (details.campaignAction?.name == "LAUNCH_APP") "Open" else "Install"
+        btnNativeCta.text = if (details.campaignAction?.toString() == "LAUNCH_APP") "Open" else "Install"
         details.registerViewForInteraction(nativeAdCard)
     }
 
