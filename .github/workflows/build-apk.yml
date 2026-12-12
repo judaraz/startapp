@@ -13,49 +13,26 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept preinstalled Android SDK licenses
-        run: |
-          mkdir -p "$ANDROID_HOME/licenses"
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$ANDROID_HOME/licenses/android-sdk-license"
-          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '8.9'
 
-      - name: Build Debug & Release APKs (outputs to apk/)
-        run: |
-          set -o pipefail
-          if [ -f "settings.gradle.kts" ]; then
-            GRADLE_ARGS=""
-          elif [ -f "android/settings.gradle.kts" ]; then
-            GRADLE_ARGS="-p android"
-          else
-            echo "Error: No Android Gradle project found at repo root or android/." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
+      - name: Build Debug & Release APKs
+        run: gradle -p android assembleDebug assembleRelease
 
-          if ! gradle $GRADLE_ARGS assembleDebug --console=plain --stacktrace 2>&1 | tee gradle-debug.log; then
-            echo "### Debug APK Build Error Log" >> "$GITHUB_STEP_SUMMARY"
-            tail -n 80 gradle-debug.log | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-          gradle $GRADLE_ARGS assembleRelease --console=plain --stacktrace || true
-          if [ -d "android/apk" ]; then
-            mkdir -p apk
-            cp -f android/apk/*.apk apk/ 2>/dev/null || true
-          fi
-
-      - name: Upload APK artifacts from apk/
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: StartIoAdStudio-APKs
-          path: apk/*.apk
+          path: |
+            android/apk/*.apk
+            android/app/build/outputs/apk/**/*.apk
