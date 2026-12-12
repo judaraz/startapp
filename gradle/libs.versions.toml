@@ -8,6 +8,7 @@ composeBom = "2025.05.00"
 navigationCompose = "2.9.0"
 kotlinxSerializationJson = "1.8.1"
 datastorePreferences = "1.1.7"
+startioSdk = "5.3.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -26,6 +27,7 @@ androidx-compose-material-icons-extended = { group = "androidx.compose.material"
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+startio-inapp-sdk = { group = "com.startapp", name = "inapp-sdk", version.ref = "startioSdk" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
