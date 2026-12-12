@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Start.io Android Ad Studio</string>
+    <string name="nav_simulator">Simulator</string>
+    <string name="nav_logs">Request Log</string>
+    <string name="nav_code">Android Code</string>
+    <string name="nav_guide">SDK Guide</string>
+    <string name="action_export_zip">Export Android ZIP</string>
+    <string name="action_reset_session">Reset Session</string>
+    <string name="action_use_demo_id">Use Demo App ID (204891734)</string>
+    <string name="action_initialize_sdk">Initialize &amp; Load Ads</string>
+    <string name="action_reload_sdk">Reload SDK &amp; Ads</string>
+    <string name="action_load_presets">Load Presets</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_copy_file">Copy File</string>
+    <string name="action_copied">Copied</string>
+    <string name="cd_native_ad_icon">Native ad app icon</string>
+    <string name="cd_mrec_creative">Start.io MRec 300x250 creative</string>
+    <string name="cd_cover_creative">Start.io Cover ad creative</string>
+    <string name="cd_interstitial_poster">Start.io full screen ad creative</string>
+    <string name="cd_close_ad">Close ad</string>
+</resources>
