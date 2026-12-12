@@ -24,14 +24,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Build Debug & Release APKs (outputs to apk/)
         run: |
+          ls -la
           if [ -f "settings.gradle.kts" ]; then
-            gradle assembleDebug assembleRelease
+            gradle assembleDebug assembleRelease --stacktrace
           elif [ -f "android/settings.gradle.kts" ]; then
-            gradle -p android assembleDebug assembleRelease
+            gradle -p android assembleDebug assembleRelease --stacktrace
             mkdir -p apk
             cp -f android/apk/*.apk apk/ 2>/dev/null || true
           else

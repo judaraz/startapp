@@ -23,6 +23,10 @@ export function generateAndroidProjectFiles(config: StartIoConfig): GeneratedAnd
     id("org.jetbrains.kotlin.android")
 }
 
+base {
+    archivesName.set("StartIoAdStudio")
+}
+
 android {
     namespace = "com.startio.adstudio"
     compileSdk = 35
@@ -33,7 +37,6 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-        base.archivesName.set("StartIoAdStudio")
     }
 
     buildTypes {
@@ -67,7 +70,7 @@ dependencies {
 }
 
 // Automatically copy built APKs into the project's apk/ folder
-tasks.register("copyApksToApkFolder") {
+val copyApksToApkFolder = tasks.register("copyApksToApkFolder") {
     doLast {
         val apkOutDir = rootProject.file("apk")
         apkOutDir.mkdirs()
@@ -80,10 +83,8 @@ tasks.register("copyApksToApkFolder") {
     }
 }
 
-afterEvaluate {
-    tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }
-        .configureEach { finalizedBy("copyApksToApkFolder") }
-}
+tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }
+    .configureEach { finalizedBy(copyApksToApkFolder) }
 `;
 
   const settingsGradle = `pluginManagement {
@@ -434,7 +435,7 @@ class MainActivity : AppCompatActivity() {
         tvNativeTitle.text = details.title
         tvNativeDesc.text = details.description
         details.imageBitmap?.let { ivNativeIcon.setImageBitmap(it) }
-        btnNativeCta.text = if (details.isApp) "Install" else "Open"
+        btnNativeCta.text = if (details.campaignAction?.name == "LAUNCH_APP") "Open" else "Install"
         details.registerViewForInteraction(nativeAdCard)
     }
 
@@ -721,6 +722,18 @@ assembleRelease completes:
     2
   );
 
+  const rootBuildGradle = `plugins {
+    id("com.android.application") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+}
+`;
+
+  const gradleProperties = `org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+`;
+
   const cloudBuildWorkflow = `name: Build Android APK
 
 on:
@@ -736,23 +749,36 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
+      - name: Accept preinstalled Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
-      - name: Build Debug APK (outputs to apk/)
-        run: gradle assembleDebug
+      - name: Build Debug & Release APKs (outputs to apk/)
+        run: |
+          if [ -f "settings.gradle.kts" ]; then
+            gradle assembleDebug assembleRelease
+          elif [ -f "android/settings.gradle.kts" ]; then
+            gradle -p android assembleDebug assembleRelease
+            mkdir -p apk
+            cp -f android/apk/*.apk apk/ 2>/dev/null || true
+          else
+            echo "Error: No Android Gradle project found at repo root or android/."
+            exit 1
+          fi
 
-      - name: Upload APK artifact from apk/
+      - name: Upload APK artifacts from apk/
         uses: actions/upload-artifact@v4
         with:
-          name: StartIoAdStudio-APK
+          name: StartIoAdStudio-APKs
           path: apk/*.apk
 `;
 
@@ -782,6 +808,12 @@ jobs:
       content: androidManifest,
     },
     {
+      path: 'build.gradle.kts',
+      language: 'gradle',
+      description: 'Root Gradle build file declaring Android Gradle Plugin and Kotlin plugin versions',
+      content: rootBuildGradle,
+    },
+    {
       path: 'app/build.gradle.kts',
       language: 'gradle',
       description: 'App-level Gradle config with Maven Central, Start.io SDK 5.+, and copyApksToApkFolder output to apk/',
@@ -792,6 +824,12 @@ jobs:
       language: 'gradle',
       description: 'Project repositories configuration including mavenCentral()',
       content: settingsGradle,
+    },
+    {
+      path: 'gradle.properties',
+      language: 'text',
+      description: 'Gradle properties enabling AndroidX and JVM build memory',
+      content: gradleProperties,
     },
     {
       path: 'app/proguard-rules.pro',
@@ -808,7 +846,7 @@ jobs:
     {
       path: '.github/workflows/build-apk.yml',
       language: 'yaml',
-      description: 'Cloud GitHub Actions workflow to compile the APK and save it in apk/',
+      description: 'Cloud GitHub Actions workflow to compile Debug and Release APKs into apk/',
       content: cloudBuildWorkflow,
     },
     {
