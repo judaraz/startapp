@@ -773,17 +773,26 @@ jobs:
 
       - name: Build Debug & Release APKs (outputs to apk/)
         run: |
+          set -o pipefail
           if [ -f "settings.gradle.kts" ]; then
-            gradle assembleDebug --console=plain --stacktrace
-            gradle assembleRelease --console=plain --stacktrace || true
+            GRADLE_ARGS=""
           elif [ -f "android/settings.gradle.kts" ]; then
-            gradle -p android assembleDebug --console=plain --stacktrace
-            gradle -p android assembleRelease --console=plain --stacktrace || true
+            GRADLE_ARGS="-p android"
+          else
+            echo "Error: No Android Gradle project found at repo root or android/." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          if ! gradle $GRADLE_ARGS assembleDebug --console=plain --stacktrace 2>&1 | tee gradle-debug.log; then
+            echo "### Debug APK Build Error Log" >> "$GITHUB_STEP_SUMMARY"
+            tail -n 80 gradle-debug.log | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          gradle $GRADLE_ARGS assembleRelease --console=plain --stacktrace || true
+          if [ -d "android/apk" ]; then
             mkdir -p apk
             cp -f android/apk/*.apk apk/ 2>/dev/null || true
-          else
-            echo "Error: No Android Gradle project found at repo root or android/."
-            exit 1
           fi
 
       - name: Upload APK artifacts from apk/
