@@ -1,5 +1,8 @@
 package com.startio.adstudio.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +50,7 @@ import com.startio.adstudio.R
 import com.startio.adstudio.domain.UserAgentParser
 import com.startio.adstudio.model.CcpaOption
 import com.startio.adstudio.model.FullscreenFormat
+import com.startio.adstudio.model.RequestStatus
 import com.startio.adstudio.ui.StartIoUiState
 import com.startio.adstudio.ui.StartIoViewModel
 import com.startio.adstudio.ui.components.DeviceSimulatorCard
@@ -59,6 +65,9 @@ fun SimulatorScreen(
     onNavigateToCode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -92,23 +101,27 @@ fun SimulatorScreen(
                         DeviceSimulatorCard(
                             appId = uiState.config.appId,
                             isInitialized = uiState.isInitialized,
-                            isLoadingAutoAds = uiState.isLoadingAutoAds,
-                            bannerCreative = uiState.bannerCreative,
-                            mrecCreative = uiState.mrecCreative,
-                            nativeCreative = uiState.nativeCreative,
-                            coverCreative = uiState.coverCreative,
+                            placementReloadKey = uiState.placementReloadKey,
+                            bannerUserAgent = uiState.bannerUserAgent,
+                            mrecUserAgent = uiState.mrecUserAgent,
+                            coverUserAgent = uiState.coverUserAgent,
+                            liveNativeAd = uiState.liveNativeAd,
+                            isLoadingNativeAd = uiState.isLoadingNativeAd,
                             autoNextMode = uiState.autoNextMode,
                             autoCycleEnabled = uiState.autoCycleEnabled,
                             rewardCoins = uiState.rewardCoins,
                             lastSdkCallback = uiState.lastSdkCallback,
                             onQuickInitialize = { viewModel.initializeSdk(it) },
-                            onTriggerInterstitial = { viewModel.triggerFullscreenFormat(FullscreenFormat.INTERSTITIAL) },
-                            onTriggerRewarded = { viewModel.triggerFullscreenFormat(FullscreenFormat.REWARDED_VIDEO) },
-                            onTriggerAuto = { viewModel.triggerAuto() },
-                            onTriggerSplash = { viewModel.triggerFullscreenFormat(FullscreenFormat.SPLASH) },
-                            onTriggerExit = { viewModel.triggerFullscreenFormat(FullscreenFormat.EXIT) },
+                            onTriggerInterstitial = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.INTERSTITIAL) },
+                            onTriggerRewarded = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.REWARDED_VIDEO) },
+                            onTriggerAuto = { act -> viewModel.triggerAuto(act ?: activity) },
+                            onTriggerSplash = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.SPLASH) },
+                            onTriggerExit = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.EXIT) },
                             onReloadAutoPlacements = { viewModel.loadAutomaticPlacements() },
-                            onToggleAutoCycle = { viewModel.toggleAutoCycle() },
+                            onToggleAutoCycle = { act -> viewModel.toggleAutoCycle(act ?: activity) },
+                            onSdkViewAdEvent = { format, ua, filled, startMs, err ->
+                                viewModel.onSdkViewAdEvent(format, ua, filled, startTimeMs = startMs, errorReason = err)
+                            },
                             modifier = Modifier.widthIn(max = 410.dp)
                         )
                     }
@@ -118,23 +131,27 @@ fun SimulatorScreen(
                     DeviceSimulatorCard(
                         appId = uiState.config.appId,
                         isInitialized = uiState.isInitialized,
-                        isLoadingAutoAds = uiState.isLoadingAutoAds,
-                        bannerCreative = uiState.bannerCreative,
-                        mrecCreative = uiState.mrecCreative,
-                        nativeCreative = uiState.nativeCreative,
-                        coverCreative = uiState.coverCreative,
+                        placementReloadKey = uiState.placementReloadKey,
+                        bannerUserAgent = uiState.bannerUserAgent,
+                        mrecUserAgent = uiState.mrecUserAgent,
+                        coverUserAgent = uiState.coverUserAgent,
+                        liveNativeAd = uiState.liveNativeAd,
+                        isLoadingNativeAd = uiState.isLoadingNativeAd,
                         autoNextMode = uiState.autoNextMode,
                         autoCycleEnabled = uiState.autoCycleEnabled,
                         rewardCoins = uiState.rewardCoins,
                         lastSdkCallback = uiState.lastSdkCallback,
                         onQuickInitialize = { viewModel.initializeSdk(it) },
-                        onTriggerInterstitial = { viewModel.triggerFullscreenFormat(FullscreenFormat.INTERSTITIAL) },
-                        onTriggerRewarded = { viewModel.triggerFullscreenFormat(FullscreenFormat.REWARDED_VIDEO) },
-                        onTriggerAuto = { viewModel.triggerAuto() },
-                        onTriggerSplash = { viewModel.triggerFullscreenFormat(FullscreenFormat.SPLASH) },
-                        onTriggerExit = { viewModel.triggerFullscreenFormat(FullscreenFormat.EXIT) },
+                        onTriggerInterstitial = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.INTERSTITIAL) },
+                        onTriggerRewarded = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.REWARDED_VIDEO) },
+                        onTriggerAuto = { act -> viewModel.triggerAuto(act ?: activity) },
+                        onTriggerSplash = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.SPLASH) },
+                        onTriggerExit = { act -> viewModel.triggerFullscreenFormat(act ?: activity, FullscreenFormat.EXIT) },
                         onReloadAutoPlacements = { viewModel.loadAutomaticPlacements() },
-                        onToggleAutoCycle = { viewModel.toggleAutoCycle() }
+                        onToggleAutoCycle = { act -> viewModel.toggleAutoCycle(act ?: activity) },
+                        onSdkViewAdEvent = { format, ua, filled, startMs, err ->
+                            viewModel.onSdkViewAdEvent(format, ua, filled, startTimeMs = startMs, errorReason = err)
+                        }
                     )
                 }
 
@@ -147,6 +164,12 @@ fun SimulatorScreen(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -730,7 +753,11 @@ private fun RecentRequestsSummaryCard(
                             Text(
                                 text = entry.status.name,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = extendedColors.emerald
+                                color = if (entry.status == RequestStatus.FILLED) {
+                                    extendedColors.emerald
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
                             )
                         }
                     }
