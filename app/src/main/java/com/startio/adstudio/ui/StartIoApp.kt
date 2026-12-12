@@ -292,3 +292,5 @@ fun StartIoApp(
         )
     }
 }
+// Remove:
+// uiState.fullscreenAd?.let { activeAd -> ... }
