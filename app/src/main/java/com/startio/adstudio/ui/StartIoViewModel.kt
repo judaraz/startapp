@@ -1,24 +1,24 @@
 package com.startio.adstudio.ui
 
+import android.app.Activity
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.startio.adstudio.data.ConfigDataStore
-import com.startio.adstudio.data.StartIoSimulatorRepository
+import com.startio.adstudio.data.StartIoLiveSdkManager
 import com.startio.adstudio.domain.AndroidProjectGenerator
 import com.startio.adstudio.domain.UserAgentParser
-import com.startio.adstudio.model.ActiveFullscreenAd
-import com.startio.adstudio.model.AdCreativePayload
 import com.startio.adstudio.model.AdFormat
 import com.startio.adstudio.model.AdRequestLogEntry
 import com.startio.adstudio.model.AutoNextMode
 import com.startio.adstudio.model.CcpaOption
 import com.startio.adstudio.model.FullscreenFormat
 import com.startio.adstudio.model.GeneratedAndroidFile
+import com.startio.adstudio.model.LiveNativeAdState
+import com.startio.adstudio.model.RequestStatus
 import com.startio.adstudio.model.StartIoConfig
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,17 +35,17 @@ data class StartIoUiState(
     val parsedUserAgents: List<String> = UserAgentParser.parseCommaSeparatedUserAgents(UserAgentParser.DEFAULT_USER_AGENTS),
     val nextRotationIdx: Int = 0,
     val isInitialized: Boolean = false,
-    val isLoadingAutoAds: Boolean = false,
-    val bannerCreative: AdCreativePayload? = null,
-    val mrecCreative: AdCreativePayload? = null,
-    val nativeCreative: AdCreativePayload? = null,
-    val coverCreative: AdCreativePayload? = null,
-    val fullscreenAd: ActiveFullscreenAd? = null,
+    val placementReloadKey: Int = 0,
+    val bannerUserAgent: String = UserAgentParser.FALLBACK_USER_AGENT,
+    val mrecUserAgent: String = UserAgentParser.FALLBACK_USER_AGENT,
+    val coverUserAgent: String = UserAgentParser.FALLBACK_USER_AGENT,
+    val liveNativeAd: LiveNativeAdState? = null,
+    val isLoadingNativeAd: Boolean = false,
     val rewardCoins: Int = 0,
     val autoNextMode: AutoNextMode = AutoNextMode.INTERSTITIAL,
     val autoCycleEnabled: Boolean = false,
     val logs: List<AdRequestLogEntry> = emptyList(),
-    val lastSdkCallback: String = "Ready. Input App ID to call StartAppSDK.initParams(...)",
+    val lastSdkCallback: String = "Ready. Enter your Start.io App ID to load live ads.",
     val generatedFiles: List<GeneratedAndroidFile> = emptyList(),
     val isExportingZip: Boolean = false
 )
@@ -53,7 +53,7 @@ data class StartIoUiState(
 class StartIoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val configStore = ConfigDataStore(application.applicationContext)
-    private val repository = StartIoSimulatorRepository()
+    private val liveSdkManager = StartIoLiveSdkManager(application.applicationContext)
 
     private val rotationPointer = AtomicInteger(0)
     private val sequenceCounter = AtomicInteger(0)
@@ -160,11 +160,26 @@ class StartIoViewModel(application: Application) : AndroidViewModel(application)
         val idToUse = (enteredAppId ?: _uiState.value.config.appId).trim()
         if (idToUse.isEmpty()) return
 
-        if (enteredAppId != null && enteredAppId.trim() != _uiState.value.config.appId) {
-            applyConfigUpdate(_uiState.value.config.copy(appId = idToUse))
+        val updatedConfig = if (idToUse != _uiState.value.config.appId) {
+            _uiState.value.config.copy(appId = idToUse).also { applyConfigUpdate(it) }
+        } else {
+            _uiState.value.config
         }
 
-        _uiState.update { it.copy(isInitialized = true) }
+        val (initUa, _, _) = acquireNextUserAgent()
+        liveSdkManager.initializeSdk(
+            context = getApplication<Application>().applicationContext,
+            config = updatedConfig,
+            initialUserAgent = initUa
+        )
+
+        _uiState.update {
+            it.copy(
+                isInitialized = true,
+                lastSdkCallback = "StartAppSDK initialized for App ID $idToUse. Loading live placements..."
+            )
+        }
+
         loadAutomaticPlacements(idToUse)
     }
 
@@ -172,65 +187,115 @@ class StartIoViewModel(application: Application) : AndroidViewModel(application)
         val targetAppId = (overrideAppId ?: _uiState.value.config.appId).trim()
         if (targetAppId.isEmpty()) return
 
-        viewModelScope.launch {
+        val currentConfig = _uiState.value.config.copy(appId = targetAppId)
+
+        val (bannerUa, _, _) = acquireNextUserAgent()
+        val (mrecUa, _, _) = acquireNextUserAgent()
+        val (coverUa, _, _) = acquireNextUserAgent()
+        val (nativeUa, nativeIdx, nativeTotal) = acquireNextUserAgent()
+        val nativeSeq = sequenceCounter.incrementAndGet()
+
+        _uiState.update {
+            it.copy(
+                placementReloadKey = it.placementReloadKey + 1,
+                bannerUserAgent = bannerUa,
+                mrecUserAgent = mrecUa,
+                coverUserAgent = coverUa,
+                isLoadingNativeAd = true,
+                lastSdkCallback = "Requesting live Banner, MRec, Cover & Native from Start.io..."
+            )
+        }
+
+        liveSdkManager.loadNativeAd(
+            context = getApplication<Application>().applicationContext,
+            config = currentConfig,
+            userAgent = nativeUa,
+            rotationIndex = nativeIdx,
+            totalUserAgents = nativeTotal,
+            sequence = nativeSeq
+        ) { nativeState, logEntry ->
+            appendLog(logEntry)
             _uiState.update {
                 it.copy(
-                    isLoadingAutoAds = true,
-                    lastSdkCallback = "Loading Banner, MRec, Native & Cover via rotated User-Agents..."
-                )
-            }
-
-            val results = listOf(
-                AdFormat.BANNER,
-                AdFormat.MREC,
-                AdFormat.NATIVE,
-                AdFormat.COVER
-            ).map { format ->
-                async { dispatchRequestInternal(format, targetAppId) }
-            }.awaitAll()
-
-            val banner = results.getOrNull(0)
-            val mrec = results.getOrNull(1)
-            val native = results.getOrNull(2)
-            val cover = results.getOrNull(3)
-            val poolCount = (_uiState.value.parsedUserAgents.size).coerceAtLeast(1)
-
-            _uiState.update {
-                it.copy(
-                    isLoadingAutoAds = false,
-                    bannerCreative = banner?.creative ?: it.bannerCreative,
-                    mrecCreative = mrec?.creative ?: it.mrecCreative,
-                    nativeCreative = native?.creative ?: it.nativeCreative,
-                    coverCreative = cover?.creative ?: it.coverCreative,
-                    lastSdkCallback = "onReceiveAd(): Banner, MRec, Native & Cover active ($poolCount UA pool)"
+                    liveNativeAd = nativeState,
+                    isLoadingNativeAd = false,
+                    lastSdkCallback = if (nativeState != null) {
+                        "Live Native Ad received: ${nativeState.title}"
+                    } else {
+                        "Live placements active (Native: ${logEntry.errorReason ?: "No-Fill"})"
+                    }
                 )
             }
         }
     }
 
-    fun triggerFullscreenFormat(format: FullscreenFormat) {
+    fun onSdkViewAdEvent(
+        format: AdFormat,
+        userAgent: String,
+        filled: Boolean,
+        startTimeMs: Long,
+        errorReason: String? = null
+    ) {
+        val pool = _uiState.value.parsedUserAgents
+        val total = pool.size.coerceAtLeast(1)
+        val idx = pool.indexOf(userAgent).coerceAtLeast(0)
+        val seq = sequenceCounter.incrementAndGet()
+        val latency = (SystemClock.elapsedRealtime() - startTimeMs).coerceAtLeast(1L)
+
+        liveSdkManager.applyUserAgent(userAgent)
+
+        val entry = liveSdkManager.buildLogEntry(
+            sequence = seq,
+            format = format,
+            config = _uiState.value.config,
+            userAgent = userAgent,
+            rotationIndex = idx,
+            totalUserAgents = total,
+            latencyMs = latency,
+            status = if (filled) RequestStatus.FILLED else RequestStatus.FAILED,
+            headline = if (filled) "Live ${format.label} View Loaded" else "${format.label} No-Fill (${errorReason ?: "NO_FILL"})",
+            advertiser = "Start.io Live SDK",
+            cta = "Live",
+            errorReason = errorReason
+        )
+        appendLog(entry)
+    }
+
+    fun triggerFullscreenFormat(activity: Activity?, format: FullscreenFormat) {
         if (!_uiState.value.isInitialized) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(lastSdkCallback = "Requesting ${format.adFormat.apiKey} with next rotated User-Agent...")
-            }
-            val entry = dispatchRequestInternal(format.adFormat) ?: return@launch
-            _uiState.update {
-                it.copy(
-                    fullscreenAd = ActiveFullscreenAd(
-                        format = format,
-                        creative = entry.creative,
-                        userAgent = entry.userAgent,
-                        deviceSummary = "${entry.targetingProfile.deviceModel} · ${entry.targetingProfile.osVersion}",
-                        rotationStep = entry.rotationIndex + 1
-                    ),
-                    lastSdkCallback = "adDisplayed(${format.adFormat.apiKey}) · UA #${entry.rotationIndex + 1}/${entry.totalUserAgents} (${entry.targetingProfile.deviceModel})"
-                )
-            }
+        if (activity == null) {
+            _uiState.update { it.copy(lastSdkCallback = "Activity unavailable to show ${format.adFormat.apiKey}") }
+            return
         }
+
+        val (ua, idx, total) = acquireNextUserAgent()
+        val seq = sequenceCounter.incrementAndGet()
+
+        _uiState.update {
+            it.copy(lastSdkCallback = "Loading live ${format.adFormat.apiKey} (UA #${idx + 1}/$total)...")
+        }
+
+        liveSdkManager.showFullscreenAd(
+            activity = activity,
+            format = format,
+            config = _uiState.value.config,
+            userAgent = ua,
+            rotationIndex = idx,
+            totalUserAgents = total,
+            sequence = seq,
+            onStatusUpdate = { msg ->
+                _uiState.update { it.copy(lastSdkCallback = msg) }
+            },
+            onRewardCompleted = {
+                onRewardCompleted()
+            },
+            onLogRecorded = { entry ->
+                appendLog(entry)
+            }
+        )
     }
 
-    fun triggerAuto() {
+    fun triggerAuto(activity: Activity?) {
         val state = _uiState.value
         if (!state.isInitialized) return
         val currentMode = state.autoNextMode
@@ -240,10 +305,10 @@ class StartIoViewModel(application: Application) : AndroidViewModel(application)
             AutoNextMode.INTERSTITIAL
         }
         _uiState.update { it.copy(autoNextMode = nextMode) }
-        triggerFullscreenFormat(currentMode.fullscreenFormat)
+        triggerFullscreenFormat(activity, currentMode.fullscreenFormat)
     }
 
-    fun toggleAutoCycle() {
+    fun toggleAutoCycle(activity: Activity?) {
         val newValue = !_uiState.value.autoCycleEnabled
         _uiState.update { it.copy(autoCycleEnabled = newValue) }
         autoCycleJob?.cancel()
@@ -253,9 +318,7 @@ class StartIoViewModel(application: Application) : AndroidViewModel(application)
                     delay(10_000L)
                     val current = _uiState.value
                     if (!current.autoCycleEnabled || !current.isInitialized) break
-                    if (current.fullscreenAd == null) {
-                        triggerAuto()
-                    }
+                    triggerAuto(activity)
                 }
             }
         }
@@ -270,21 +333,13 @@ class StartIoViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun closeFullscreenAd() {
-        _uiState.update { it.copy(fullscreenAd = null) }
-    }
-
     fun resetSession() {
         autoCycleJob?.cancel()
         _uiState.update {
             it.copy(
                 isInitialized = false,
                 autoCycleEnabled = false,
-                fullscreenAd = null,
-                bannerCreative = null,
-                mrecCreative = null,
-                nativeCreative = null,
-                coverCreative = null,
+                liveNativeAd = null,
                 lastSdkCallback = "SDK reset. Enter App ID to re-initialize."
             )
         }
@@ -305,42 +360,24 @@ class StartIoViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private suspend fun dispatchRequestInternal(
-        adFormat: AdFormat,
-        overrideAppId: String? = null
-    ): AdRequestLogEntry? {
-        val currentConfig = _uiState.value.config
-        val targetAppId = (overrideAppId ?: currentConfig.appId).trim()
-        if (targetAppId.isEmpty()) return null
-
+    private fun acquireNextUserAgent(): Triple<String, Int, Int> {
         val pool = _uiState.value.parsedUserAgents
         val total = pool.size.coerceAtLeast(1)
-        val currentIdx: Int
-        val selectedUa: String
-        if (pool.isNotEmpty()) {
+        return if (pool.isNotEmpty()) {
             val rawPointer = rotationPointer.getAndIncrement()
-            currentIdx = Math.floorMod(rawPointer, pool.size)
-            selectedUa = pool[currentIdx]
+            val currentIdx = Math.floorMod(rawPointer, pool.size)
+            val selectedUa = pool[currentIdx]
             val nextIdx = (currentIdx + 1) % pool.size
             _uiState.update { it.copy(nextRotationIdx = nextIdx) }
+            Triple(selectedUa, currentIdx, total)
         } else {
-            currentIdx = 0
-            selectedUa = UserAgentParser.FALLBACK_USER_AGENT
+            Triple(UserAgentParser.FALLBACK_USER_AGENT, 0, 1)
         }
+    }
 
-        val seq = sequenceCounter.incrementAndGet()
-        val entry = repository.dispatchAdRequest(
-            config = currentConfig.copy(appId = targetAppId),
-            adFormat = adFormat,
-            selectedUserAgent = selectedUa,
-            rotationIndex = currentIdx,
-            totalUserAgents = total,
-            sequence = seq
-        )
-
+    private fun appendLog(entry: AdRequestLogEntry) {
         _uiState.update { state ->
             state.copy(logs = (listOf(entry) + state.logs).take(100))
         }
-        return entry
     }
 }
