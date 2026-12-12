@@ -413,7 +413,6 @@ class MainActivity : AppCompatActivity() {
                 NativeAdPreferences()
                     .setAdsNumber(1)
                     .setAutoBitmapDownload(true)
-                    .setPrimaryImageSize(4)
             )
             loadAd(object : AdEventListener {
                 override fun onReceiveAd(ad: Ad) {
@@ -467,7 +466,7 @@ class MainActivity : AppCompatActivity() {
         val ua = UserAgentRotator.nextUserAgent(this)
         tvStatus.text = "Requesting Interstitial | UA: \${ua.take(44)}..."
         StartAppAd.disableAutoInterstitial()
-        val shown = startAppAd?.showAd() ?: StartAppAd.showAd(this)
+        val shown = startAppAd?.showAd() ?: false
         if (!shown) {
             StartAppAd.showAd(this)
         }
@@ -761,7 +760,11 @@ jobs:
           java-version: '17'
 
       - name: Accept preinstalled Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+        run: |
+          mkdir -p "$ANDROID_HOME/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$ANDROID_HOME/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

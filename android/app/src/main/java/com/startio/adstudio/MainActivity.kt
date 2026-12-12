@@ -166,7 +166,6 @@ class MainActivity : AppCompatActivity() {
                 NativeAdPreferences()
                     .setAdsNumber(1)
                     .setAutoBitmapDownload(true)
-                    .setPrimaryImageSize(4)
             )
             loadAd(object : AdEventListener {
             override fun onReceiveAd(ad: Ad) {
@@ -220,7 +219,7 @@ class MainActivity : AppCompatActivity() {
         val ua = UserAgentRotator.nextUserAgent(this)
         tvStatus.text = "Requesting Interstitial | UA: ${ua.take(44)}..."
         StartAppAd.disableAutoInterstitial()
-        val shown = startAppAd?.showAd() ?: StartAppAd.showAd(this)
+        val shown = startAppAd?.showAd() ?: false
         if (!shown) {
             StartAppAd.showAd(this)
         }
