@@ -1,0 +1,8 @@
+{
+  "name": "Start.io Android Ad Studio",
+  "description": "Interactive Start.io SDK 5.3.1 Android ad tester with multi-User-Agent rotation, live mobile preview, and Kotlin Android Studio project generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
