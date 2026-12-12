@@ -161,13 +161,14 @@ class MainActivity : AppCompatActivity() {
         coverContainer.addView(Cover(this))
 
         val nativeUa = UserAgentRotator.nextUserAgent(this)
-        nativeAd = StartAppNativeAd(this)
-        val prefs = NativeAdPreferences()
-            .setAdsNumber(1)
-            .setAutoBitmapDownload(true)
-            .setPrimaryImageSize(4)
-
-        nativeAd?.loadAd(prefs, object : AdEventListener {
+        nativeAd = StartAppNativeAd(this).apply {
+            setPreferences(
+                NativeAdPreferences()
+                    .setAdsNumber(1)
+                    .setAutoBitmapDownload(true)
+                    .setPrimaryImageSize(4)
+            )
+            loadAd(object : AdEventListener {
             override fun onReceiveAd(ad: Ad) {
                 val ads = nativeAd?.nativeAds
                 if (!ads.isNullOrEmpty()) {
@@ -178,7 +179,8 @@ class MainActivity : AppCompatActivity() {
             override fun onFailedToReceiveAd(ad: Ad?) {
                 tvStatus.text = "Native ad failed: ${ad?.errorMessage}"
             }
-        })
+            })
+        }
 
         tvStatus.text = "Loaded Banner, MRec, Cover & Native (Pool: ${UserAgentRotator.getPoolSize()} UAs, Last UA: ${nativeUa.take(36)}...)"
     }

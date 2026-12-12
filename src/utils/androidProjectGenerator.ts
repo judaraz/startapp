@@ -408,24 +408,26 @@ class MainActivity : AppCompatActivity() {
 
         // 4. Automatic Native Ad (rotated User-Agent applied)
         val nativeUa = UserAgentRotator.nextUserAgent(this)
-        nativeAd = StartAppNativeAd(this)
-        val prefs = NativeAdPreferences()
-            .setAdsNumber(1)
-            .setAutoBitmapDownload(true)
-            .setPrimaryImageSize(4)
-
-        nativeAd?.loadAd(prefs, object : AdEventListener {
-            override fun onReceiveAd(ad: Ad) {
-                val ads = nativeAd?.nativeAds
-                if (!ads.isNullOrEmpty()) {
-                    bindNativeAd(ads[0])
+        nativeAd = StartAppNativeAd(this).apply {
+            setPreferences(
+                NativeAdPreferences()
+                    .setAdsNumber(1)
+                    .setAutoBitmapDownload(true)
+                    .setPrimaryImageSize(4)
+            )
+            loadAd(object : AdEventListener {
+                override fun onReceiveAd(ad: Ad) {
+                    val ads = nativeAd?.nativeAds
+                    if (!ads.isNullOrEmpty()) {
+                        bindNativeAd(ads[0])
+                    }
                 }
-            }
 
-            override fun onFailedToReceiveAd(ad: Ad?) {
-                tvStatus.text = "Native ad failed: \${ad?.errorMessage}"
-            }
-        })
+                override fun onFailedToReceiveAd(ad: Ad?) {
+                    tvStatus.text = "Native ad failed: \${ad?.errorMessage}"
+                }
+            })
+        }
 
         tvStatus.text = "Loaded Banner, MRec, Cover & Native (Pool: \${UserAgentRotator.getPoolSize()} UAs, Last UA: \${nativeUa.take(36)}...)"
     }
