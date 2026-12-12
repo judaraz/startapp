@@ -1,5 +1,11 @@
 package com.startio.adstudio.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.SystemClock
+import android.view.View
+import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,7 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
@@ -38,26 +43,32 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.startapp.sdk.ads.banner.Banner
+import com.startapp.sdk.ads.banner.BannerListener
+import com.startapp.sdk.ads.banner.Cover
+import com.startapp.sdk.ads.banner.Mrec
 import com.startio.adstudio.R
-import com.startio.adstudio.model.AdCreativePayload
+import com.startio.adstudio.model.AdFormat
 import com.startio.adstudio.model.AutoNextMode
+import com.startio.adstudio.model.LiveNativeAdState
 import com.startio.adstudio.ui.theme.JetBrainsMonoFamily
 import com.startio.adstudio.ui.theme.LocalExtendedColors
 
@@ -65,26 +76,30 @@ import com.startio.adstudio.ui.theme.LocalExtendedColors
 fun DeviceSimulatorCard(
     appId: String,
     isInitialized: Boolean,
-    isLoadingAutoAds: Boolean,
-    bannerCreative: AdCreativePayload?,
-    mrecCreative: AdCreativePayload?,
-    nativeCreative: AdCreativePayload?,
-    coverCreative: AdCreativePayload?,
+    placementReloadKey: Int,
+    bannerUserAgent: String,
+    mrecUserAgent: String,
+    coverUserAgent: String,
+    liveNativeAd: LiveNativeAdState?,
+    isLoadingNativeAd: Boolean,
     autoNextMode: AutoNextMode,
     autoCycleEnabled: Boolean,
     rewardCoins: Int,
     lastSdkCallback: String,
     onQuickInitialize: (String) -> Unit,
-    onTriggerInterstitial: () -> Unit,
-    onTriggerRewarded: () -> Unit,
-    onTriggerAuto: () -> Unit,
-    onTriggerSplash: () -> Unit,
-    onTriggerExit: () -> Unit,
+    onTriggerInterstitial: (Activity?) -> Unit,
+    onTriggerRewarded: (Activity?) -> Unit,
+    onTriggerAuto: (Activity?) -> Unit,
+    onTriggerSplash: (Activity?) -> Unit,
+    onTriggerExit: (Activity?) -> Unit,
     onReloadAutoPlacements: () -> Unit,
-    onToggleAutoCycle: () -> Unit,
+    onToggleAutoCycle: (Activity?) -> Unit,
+    onSdkViewAdEvent: (AdFormat, String, Boolean, Long, String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val extendedColors = LocalExtendedColors.current
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     var inlineAppId by remember { mutableStateOf(appId) }
     LaunchedEffect(appId) {
         inlineAppId = appId
@@ -112,8 +127,8 @@ fun DeviceSimulatorCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "09:47",
-                    color = Color.White,
+                    text = "LIVE SDK",
+                    color = extendedColors.emerald,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMonoFamily
                 )
@@ -125,14 +140,14 @@ fun DeviceSimulatorCard(
                         .background(Color(0xFF1E293B))
                 )
                 Text(
-                    text = "5G · 98%",
+                    text = "5.3.1",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMonoFamily
                 )
             }
 
-            // Simulated App Top Bar
+            // App Top Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -143,7 +158,7 @@ fun DeviceSimulatorCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Start.io AdTester",
+                        text = "Start.io Live AdTester",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -176,7 +191,7 @@ fun DeviceSimulatorCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Simulator Content Body
+            // Body
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -210,7 +225,7 @@ fun DeviceSimulatorCard(
                                 )
                             }
                             Text(
-                                text = "Enter your Start.io Application ID to load Banner, MRec, Native, and Cover ads automatically and reveal Interstitial, Reward, and Auto controls.",
+                                text = "Enter your Start.io Application ID to fetch real Banner, MRec, Native, and Cover ads and launch live Interstitial and Rewarded Video placements.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -237,7 +252,7 @@ fun DeviceSimulatorCard(
                                     .minimumInteractiveComponentSize()
                                     .testTag("sim_inline_init_button")
                             ) {
-                                Text("Initialize & Load Automatic Ads")
+                                Text("Initialize & Load Live Ads")
                             }
                         }
                     }
@@ -248,7 +263,7 @@ fun DeviceSimulatorCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = onTriggerInterstitial,
+                            onClick = { onTriggerInterstitial(activity) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary,
                                 contentColor = MaterialTheme.colorScheme.onSecondary
@@ -264,7 +279,7 @@ fun DeviceSimulatorCard(
                         }
 
                         Button(
-                            onClick = onTriggerRewarded,
+                            onClick = { onTriggerRewarded(activity) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = extendedColors.emerald,
                                 contentColor = Color.White
@@ -280,7 +295,7 @@ fun DeviceSimulatorCard(
                         }
 
                         Button(
-                            onClick = onTriggerAuto,
+                            onClick = { onTriggerAuto(activity) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -325,7 +340,7 @@ fun DeviceSimulatorCard(
                             },
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .clickable(onClick = onToggleAutoCycle)
+                                .clickable { onToggleAutoCycle(activity) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp)
                                 .testTag("sim_auto_loop_toggle")
                         )
@@ -344,7 +359,7 @@ fun DeviceSimulatorCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .clickable(onClick = onTriggerSplash)
+                                .clickable { onTriggerSplash(activity) }
                                 .padding(vertical = 8.dp, horizontal = 4.dp)
                                 .testTag("sim_splash_button")
                         )
@@ -354,7 +369,7 @@ fun DeviceSimulatorCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .clickable(onClick = onTriggerExit)
+                                .clickable { onTriggerExit(activity) }
                                 .padding(vertical = 8.dp, horizontal = 4.dp)
                                 .testTag("sim_exit_button")
                         )
@@ -399,289 +414,219 @@ fun DeviceSimulatorCard(
                         )
                     }
 
-                    // Automatic Native Ad
+                    // Live StartAppNativeAd
                     PlacementHeader(
-                        title = "StartAppNativeAd · Automatic",
-                        eCpm = "${nativeCreative?.eCpm ?: "$3.20"} eCPM"
+                        title = "StartAppNativeAd · Live SDK",
+                        statusTag = if (liveNativeAd != null) "FILLED" else if (isLoadingNativeAd) "LOADING" else "WAITING"
                     )
-                    if (isLoadingAutoAds || nativeCreative == null) {
+                    if (isLoadingNativeAd) {
                         LoadingPlaceholder(heightDp = 76)
-                    } else {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.img_ad_native_icon),
-                                    contentDescription = stringResource(R.string.cd_native_ad_icon),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = nativeCreative.headline,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = nativeCreative.advertiser,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                        Text("·", color = MaterialTheme.colorScheme.outline)
-                                        Icon(
-                                            imageVector = Icons.Filled.Star,
-                                            contentDescription = null,
-                                            tint = extendedColors.amber,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = "4.8 · Ad",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = extendedColors.amber
-                                        )
-                                    }
-                                }
-                                Button(
-                                    onClick = onTriggerInterstitial,
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Text(nativeCreative.cta, fontSize = 11.sp, maxLines = 1)
-                                }
+                    } else if (liveNativeAd != null) {
+                        var boundView by remember { mutableStateOf<View?>(null) }
+                        LaunchedEffect(liveNativeAd, boundView) {
+                            val targetView = boundView
+                            if (targetView != null) {
+                                liveNativeAd.details?.registerViewForInteraction(targetView)
                             }
                         }
-                    }
-
-                    // Automatic MRec 300x250 Ad
-                    PlacementHeader(
-                        title = "Mrec (300×250) · Automatic",
-                        eCpm = "${mrecCreative?.eCpm ?: "$4.40"} eCPM"
-                    )
-                    if (isLoadingAutoAds || mrecCreative == null) {
-                        LoadingPlaceholder(heightDp = 180)
-                    } else {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Column {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(145.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_ad_mrec_creative),
-                                        contentDescription = stringResource(R.string.cd_mrec_creative),
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    Surface(
-                                        color = Color(0xCC020617),
-                                        shape = RoundedCornerShape(4.dp),
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "Ad · Start.io MRec",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+                            Box {
+                                AndroidView(
+                                    factory = { ctx -> FrameLayout(ctx).also { boundView = it } },
+                                    modifier = Modifier.matchParentSize()
+                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    if (liveNativeAd.iconBitmap != null) {
+                                        Image(
+                                            bitmap = liveNativeAd.iconBitmap.asImageBitmap(),
+                                            contentDescription = "Native ad icon",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(MaterialTheme.shapes.small)
+                                        )
+                                    } else {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.img_ad_native_icon),
+                                            contentDescription = "Native ad icon",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(MaterialTheme.shapes.small)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = mrecCreative.headline,
+                                            text = liveNativeAd.title,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(
-                                            text = mrecCreative.advertiser,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = liveNativeAd.description,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Filled.Star,
+                                                contentDescription = null,
+                                                tint = extendedColors.amber,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = "${if (liveNativeAd.rating > 0f) liveNativeAd.rating else 4.5f} · Ad",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = extendedColors.amber
+                                            )
+                                        }
                                     }
                                     Button(
-                                        onClick = onTriggerInterstitial,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.secondary,
-                                            contentColor = MaterialTheme.colorScheme.onSecondary
-                                        ),
+                                        onClick = { boundView?.performClick() },
                                         shape = RoundedCornerShape(6.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
-                                        Text(mrecCreative.cta, fontSize = 11.sp, maxLines = 1)
+                                        Text(liveNativeAd.cta, fontSize = 11.sp, maxLines = 1)
                                     }
                                 }
                             }
                         }
+                    } else {
+                        EmptyAdSlotBox("No native ad returned yet for App ID $appId")
                     }
 
-                    // Automatic Cover 1200x628 Ad
+                    // Live MRec 300x250 Ad
                     PlacementHeader(
-                        title = "Cover (1200×628) · Automatic",
-                        eCpm = "${coverCreative?.eCpm ?: "$5.10"} eCPM"
+                        title = "Mrec (300×250) · Live SDK",
+                        statusTag = "LIVE VIEW"
                     )
-                    if (isLoadingAutoAds || coverCreative == null) {
-                        LoadingPlaceholder(heightDp = 112)
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(112.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable(onClick = onTriggerInterstitial)
+                    key(placementReloadKey, appId) {
+                        val startTime = remember { SystemClock.elapsedRealtime() }
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_ad_cover_banner),
-                                contentDescription = stringResource(R.string.cd_cover_creative),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
                             Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color(0x55000000),
-                                                Color(0xDD000000)
-                                            )
-                                        )
-                                    )
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
                                     .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
+                                    .defaultMinSize(minHeight = 250.dp)
+                                    .padding(vertical = 4.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        text = coverCreative.headline,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${coverCreative.advertiser} · Sponsored",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFE2E8F0),
-                                        maxLines = 1
-                                    )
-                                }
-                                Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(4.dp)
-                                ) {
-                                    Text(
-                                        text = coverCreative.cta,
-                                        color = Color(0xFF0F172A),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
+                                AndroidView(
+                                    factory = { ctx ->
+                                        System.setProperty("http.agent", mrecUserAgent)
+                                        Mrec(ctx, object : BannerListener {
+                                            override fun onReceiveAd(view: View) {
+                                                onSdkViewAdEvent(AdFormat.MREC, mrecUserAgent, true, startTime, null)
+                                            }
+                                            override fun onFailedToReceiveAd(view: View) {
+                                                onSdkViewAdEvent(AdFormat.MREC, mrecUserAgent, false, startTime, "MRec failed")
+                                            }
+                                            override fun onImpression(view: View) {}
+                                            override fun onClick(view: View) {}
+                                        }).apply {
+                                            loadAd(300, 250)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Live Cover 1200x628 Ad
+                    PlacementHeader(
+                        title = "Cover (1200×628) · Live SDK",
+                        statusTag = "LIVE VIEW"
+                    )
+                    key(placementReloadKey, appId) {
+                        val startTime = remember { SystemClock.elapsedRealtime() }
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 157.dp)
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        System.setProperty("http.agent", coverUserAgent)
+                                        Cover(ctx, object : BannerListener {
+                                            override fun onReceiveAd(view: View) {
+                                                onSdkViewAdEvent(AdFormat.COVER, coverUserAgent, true, startTime, null)
+                                            }
+                                            override fun onFailedToReceiveAd(view: View) {
+                                                onSdkViewAdEvent(AdFormat.COVER, coverUserAgent, false, startTime, "Cover failed")
+                                            }
+                                            override fun onImpression(view: View) {}
+                                            override fun onClick(view: View) {}
+                                        }).apply {
+                                            loadAd()
+                                        }
+                                    }
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Sticky Bottom Banner (320x50 DP)
+            // Live Sticky Bottom Banner (320x50 DP)
             if (isInitialized) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    if (isLoadingAutoAds || bannerCreative == null) {
-                        LoadingPlaceholder(heightDp = 44)
-                    } else {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = Color(0xFF020617),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        text = bannerCreative.headline,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "Banner 320×50 · ${bannerCreative.advertiser}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF94A3B8),
-                                        maxLines = 1
-                                    )
-                                }
-                                Button(
-                                    onClick = onTriggerInterstitial,
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Text(bannerCreative.cta, fontSize = 10.sp, maxLines = 1)
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(11.dp)
-                                    )
+                key(placementReloadKey, appId) {
+                    val startTime = remember { SystemClock.elapsedRealtime() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 56.dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        AndroidView(
+                            factory = { ctx ->
+                                System.setProperty("http.agent", bannerUserAgent)
+                                Banner(ctx, object : BannerListener {
+                                    override fun onReceiveAd(view: View) {
+                                        onSdkViewAdEvent(AdFormat.BANNER, bannerUserAgent, true, startTime, null)
+                                    }
+                                    override fun onFailedToReceiveAd(view: View) {
+                                        onSdkViewAdEvent(AdFormat.BANNER, bannerUserAgent, false, startTime, "Banner failed")
+                                    }
+                                    override fun onImpression(view: View) {}
+                                    override fun onClick(view: View) {}
+                                }).apply {
+                                    loadAd(320, 50)
                                 }
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -706,8 +651,14 @@ fun DeviceSimulatorCard(
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
-private fun PlacementHeader(title: String, eCpm: String) {
+private fun PlacementHeader(title: String, statusTag: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -719,10 +670,10 @@ private fun PlacementHeader(title: String, eCpm: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = eCpm,
+            text = statusTag,
             style = MaterialTheme.typography.labelMedium,
             fontFamily = JetBrainsMonoFamily,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }
@@ -736,4 +687,21 @@ private fun LoadingPlaceholder(heightDp: Int) {
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
     )
+}
+
+@Composable
+private fun EmptyAdSlotBox(message: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(12.dp)
+        )
+    }
 }
