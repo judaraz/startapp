@@ -1,5 +1,8 @@
 package com.startio.adstudio.model
 
+import android.graphics.Bitmap
+import com.startapp.sdk.ads.nativead.NativeAdDetails
+
 enum class AdFormat(val apiKey: String, val label: String) {
     BANNER("BANNER", "Banner"),
     MREC("MREC", "MRec"),
@@ -53,6 +56,15 @@ data class AdCreativePayload(
     val eCpm: String
 )
 
+data class LiveNativeAdState(
+    val title: String,
+    val description: String,
+    val rating: Float,
+    val cta: String,
+    val iconBitmap: Bitmap?,
+    val details: NativeAdDetails?
+)
+
 data class TargetingProfile(
     val osVersion: String,
     val deviceModel: String,
@@ -73,7 +85,8 @@ data class AdRequestLogEntry(
     val latencyMs: Long,
     val status: RequestStatus,
     val endpoint: String,
-    val headersApplied: Map<String, String> = emptyMap()
+    val headersApplied: Map<String, String> = emptyMap(),
+    val errorReason: String? = null
 )
 
 enum class RequestStatus {
