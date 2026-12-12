@@ -13,13 +13,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept preinstalled Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -27,7 +27,17 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build Debug & Release APKs (outputs to apk/)
-        run: gradle assembleDebug assembleRelease
+        run: |
+          if [ -f "settings.gradle.kts" ]; then
+            gradle assembleDebug assembleRelease
+          elif [ -f "android/settings.gradle.kts" ]; then
+            gradle -p android assembleDebug assembleRelease
+            mkdir -p apk
+            cp -f android/apk/*.apk apk/ 2>/dev/null || true
+          else
+            echo "Error: No Android Gradle project found at repo root or android/."
+            exit 1
+          fi
 
       - name: Upload APK artifacts from apk/
         uses: actions/upload-artifact@v4
