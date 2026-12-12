@@ -53,7 +53,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.startio.adstudio.R
-import com.startio.adstudio.ui.components.FullscreenAdDialog
 import com.startio.adstudio.ui.screens.AndroidCodeScreen
 import com.startio.adstudio.ui.screens.RequestLogScreen
 import com.startio.adstudio.ui.screens.SdkGuideScreen
@@ -283,14 +282,4 @@ fun StartIoApp(
             }
         }
     }
-
-    uiState.fullscreenAd?.let { activeAd ->
-        FullscreenAdDialog(
-            ad = activeAd,
-            onRewardCompleted = { viewModel.onRewardCompleted() },
-            onDismiss = { viewModel.closeFullscreenAd() }
-        )
-    }
 }
-// Remove:
-// uiState.fullscreenAd?.let { activeAd -> ... }
